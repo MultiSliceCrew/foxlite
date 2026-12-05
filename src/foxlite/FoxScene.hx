@@ -159,6 +159,64 @@ class FoxScene extends FoxExtendableSprite {
 	}
 
 	/**
+		Counts what the scene holds, to find out why something is not showing up.
+	**/
+	public function stats():{models:Int, visible:Int, meshes:Int, emptyModels:Int, flixelSprites:Int, flixelSpritesWithoutFrame:Int} {
+		var result = {models: 0, visible: 0, meshes: 0, emptyModels: 0, flixelSprites: 0, flixelSpritesWithoutFrame: 0};
+		function walk(member:Dynamic):Void {
+			if(member == null) return;
+			if(Std.isOfType(member, FoxModel)) {
+				final model:FoxModel = cast member;
+				result.models++;
+				if(model.visible) result.visible++;
+				final count = model.meshes == null ? 0 : model.meshes.length;
+				result.meshes += count;
+				if(count == 0) result.emptyModels++;
+				if(Std.isOfType(member, foxlite.flixel.FoxFlxSprite)) {
+					result.flixelSprites++;
+					final sprite:foxlite.flixel.FoxFlxSprite = cast member;
+					if(sprite.sprite == null || sprite.sprite.frame == null) result.flixelSpritesWithoutFrame++;
+				}
+			}
+			final children:Dynamic = Reflect.field(member, "members");
+			if(children != null && Std.isOfType(children, Array)) {
+				for(child in (children : Array<Dynamic>)) walk(child);
+			}
+		}
+		walk(foxGroup);
+		return result;
+	}
+
+	/**
+		A readable report of the renderer, the cameras and the scene contents.
+	**/
+	public function describe():String {
+		final lines:Array<String> = [];
+		lines.push('Renderer: ${FoxRenderer.initialized ? "ready" : "not initialized"}, context ${FoxRenderer.context != null ? "ok" : "missing"}, ${FoxRenderer.renderContext} ${FoxRenderer.glDeviceName}');
+		lines.push('Last frame: ${FoxRenderer.drawCalls} draw calls, ${FoxRenderer.verticesDrawn} vertices');
+		lines.push('Scene: ${__width}x${__height}, shown ${Math.round(width)}x${Math.round(height)} at ${Math.round(x)}, ${Math.round(y)}, visible $visible, alpha $alpha, output "$output" ${pixels != null ? "ok" : "missing"}');
+		for(cam in foxCameras) {
+			if(cam == null) continue;
+			lines.push('Camera "${cam.name}": at ${round(cam.x)}, ${round(cam.y)}, ${round(cam.z)} angle ${round(cam.angleX)}, ${round(cam.angleY)}, ${round(cam.angleZ)} fov ${round(cam.fov)} near ${cam.near} far ${cam.far} ${cam.visible ? "" : "(hidden)"} passes ${cam.passes.length}');
+		}
+		final counts = stats();
+		lines.push('Models: ${counts.models} (${counts.visible} visible, ${counts.emptyModels} without meshes), meshes ${counts.meshes}');
+		if(counts.flixelSprites > 0) lines.push('Flixel sprites: ${counts.flixelSprites} (${counts.flixelSpritesWithoutFrame} without a frame)');
+		#if lime
+		try {
+			final error = lime.graphics.opengl.GL.getError();
+			if(error != 0) lines.push('GL error: 0x${StringTools.hex(error)}');
+		}
+		catch(_:Dynamic) {}
+		#end
+		return lines.join("\n");
+	}
+
+	static inline function round(value:Float):Float {
+		return Math.round(value * 100) / 100;
+	}
+
+	/**
 		Finds the closest model hit by a ray, using each model's bounding box.
 		Get a ray from the pointer with `FoxCamera.screenRay`.
 
