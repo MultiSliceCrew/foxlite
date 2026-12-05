@@ -128,6 +128,7 @@ class FoxFlxSprite extends FoxModel {
 		}
 		else {
 			final tex = getSpriteTexture();
+			if(tex == null || sprite.frame.frame == null) return;
 			var width = tex.width;
 			var height = tex.height;
 			var frame = sprite.frame.frame;
@@ -194,18 +195,30 @@ class FoxFlxSprite extends FoxModel {
 
 	public override function update(dt) {
 		super.update(dt);
-		
-		if(sprite.frame == null && __prevFrame != null) {
-			// Just a plain ol bitmap
-			__prevFrame = null;
-			calculateMesh();
-		}
-		else { // UV Animated sprite
-			var r = sprite.frame.frame;
-			if(__prevFrame != sprite.frame.name || (r != null && __prevRect != null && !r.equals(__prevRect))) {
+		if(sprite == null || (sprite.frames == null && sprite.graphic == null && sprite.pixels == null)) return;
+
+		var frame = sprite.frame;
+		if(frame == null) {
+			if(__prevFrame != null) {
+				__prevFrame = null;
+				__prevRect?.put();
+				__prevRect = null;
 				calculateMesh();
-				__prevFrame = sprite.frame.name;
-				__prevRect = r;
+			}
+		}
+		else if(frame.parent != null && frame.parent.bitmap != null) {
+			var r = frame.frame;
+			if(__prevFrame != frame.name || (r != null && (__prevRect == null || !r.equals(__prevRect)))) {
+				calculateMesh();
+				__prevFrame = frame.name;
+				if(r != null) {
+					if(__prevRect == null) __prevRect = FlxRect.get();
+					__prevRect.copyFrom(r);
+				}
+				else {
+					__prevRect?.put();
+					__prevRect = null;
+				}
 			}
 		}
 		checkBitmap();
@@ -232,6 +245,7 @@ class FoxFlxSprite extends FoxModel {
 		This also works with frame multi-atlas
 	**/
 	public inline function getSpriteTexture():BitmapData {
+		if(sprite == null) return null;
 		return sprite.frame?.parent?.bitmap ?? sprite.pixels;
 	}
 
@@ -256,6 +270,8 @@ class FoxFlxSprite extends FoxModel {
 
 	public override function destroy() {
 		__prevBitmap = null;
+		__prevRect?.put();
+		__prevRect = null;
 		verticesRaw = null;
 		uvsRaw = null;
 		super.destroy();
