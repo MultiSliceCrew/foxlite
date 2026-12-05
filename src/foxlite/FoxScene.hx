@@ -158,6 +158,44 @@ class FoxScene extends FoxExtendableSprite {
 		return true;
 	}
 
+	/**
+		Finds the closest model hit by a ray, using each model's bounding box.
+		Get a ray from the pointer with `FoxCamera.screenRay`.
+
+		@param layers Only models on these layers count, all of them by default
+		@param filter Return false to skip a model
+	**/
+	public function raycast(ray:foxlite.math.FoxRay, ?layers:FoxLayer, ?filter:FoxModel->Bool):Null<foxlite.math.FoxRay.FoxRayHit> {
+		final hits = raycastAll(ray, layers, filter);
+		return hits.length > 0 ? hits[0] : null;
+	}
+
+	/**
+		Every model hit by a ray, closest first.
+	**/
+	public function raycastAll(ray:foxlite.math.FoxRay, ?layers:FoxLayer, ?filter:FoxModel->Bool):Array<foxlite.math.FoxRay.FoxRayHit> {
+		final hits:Array<foxlite.math.FoxRay.FoxRayHit> = [];
+		final box = new foxlite.culling.BoundingBox();
+		function walk(member:Dynamic):Void {
+			if(member == null) return;
+			if(Std.isOfType(member, FoxModel)) {
+				final model:FoxModel = cast member;
+				if(model.visible && !model.__destroyed && (layers == null || ((cast model.layers : Int) & (cast layers : Int)) != 0) && (filter == null || filter(model))) {
+					model.cacheBounds.getTransformed(model.transform, box);
+					final distance = ray.intersectBounds(box);
+					if(distance >= 0) hits.push({object: model, distance: distance, point: ray.at(distance)});
+				}
+			}
+			final children:Dynamic = Reflect.field(member, "members");
+			if(children != null && Std.isOfType(children, Array)) {
+				for(child in (children : Array<Dynamic>)) walk(child);
+			}
+		}
+		walk(foxGroup);
+		hits.sort((a, b) -> a.distance < b.distance ? -1 : (a.distance > b.distance ? 1 : 0));
+		return hits;
+	}
+
 	public override function update(elapsed:Float) {
 		elapsed *= timeScale;
 		super.update(elapsed);

@@ -249,6 +249,58 @@ class FoxCamera extends FoxObject {
 		return v;
 	}
 
+	static final __rayMatrix:Matrix3D = new Matrix3D();
+	static final __rayNear:Vector3D = new Vector3D();
+	static final __rayFar:Vector3D = new Vector3D();
+
+	/**
+		Makes a world space ray through a point of the camera's screen, for clicking on 3D objects.
+		Use `FoxScene.raycast` with it to find what is under the pointer.
+
+		@param screenX X position on the screen, in the same space as `toFlixelScreenPoint`
+		@param screenY Y position on the screen
+	**/
+	public function screenRay(screenX:Float, screenY:Float, screenWidth:Float, screenHeight:Float, ?output:foxlite.math.FoxRay):foxlite.math.FoxRay {
+		output ??= new foxlite.math.FoxRay();
+		final ndcX = screenWidth <= 0 ? 0 : (screenX / screenWidth) * 2 - 1;
+		final ndcY = screenHeight <= 0 ? 0 : ((screenHeight - screenY) / screenHeight) * 2 - 1;
+
+		__rayMatrix.copyRawDataFrom(projectionMatrix.rawData);
+		__rayMatrix.prepend(viewMatrix);
+		if(!__rayMatrix.invert()) {
+			output.set(x, y, z, 0, 0, -1);
+			return output;
+		}
+
+		unprojectTo(ndcX, ndcY, 0, __rayNear);
+		unprojectTo(ndcX, ndcY, 1, __rayFar);
+		final dx = __rayFar.x - __rayNear.x;
+		final dy = __rayFar.y - __rayNear.y;
+		final dz = __rayFar.z - __rayNear.z;
+
+		if(orthogonal) {
+			output.set(__rayNear.x, __rayNear.y, __rayNear.z, dx, dy, dz);
+			output.origin.setTo(__rayNear.x - output.direction.x * far, __rayNear.y - output.direction.y * far, __rayNear.z - output.direction.z * far);
+		}
+		else {
+			final eye = globalPosition;
+			output.set(eye.x, eye.y, eye.z, __rayNear.x - eye.x, __rayNear.y - eye.y, __rayNear.z - eye.z);
+			if(output.direction.x * dx + output.direction.y * dy + output.direction.z * dz < 0)
+				output.direction.setTo(-output.direction.x, -output.direction.y, -output.direction.z);
+		}
+		return output;
+	}
+
+	function unprojectTo(ndcX:Float, ndcY:Float, ndcZ:Float, output:Vector3D):Void {
+		final m = __rayMatrix.rawData;
+		final x = m[0] * ndcX + m[4] * ndcY + m[8] * ndcZ + m[12];
+		final y = m[1] * ndcX + m[5] * ndcY + m[9] * ndcZ + m[13];
+		final z = m[2] * ndcX + m[6] * ndcY + m[10] * ndcZ + m[14];
+		final w = m[3] * ndcX + m[7] * ndcY + m[11] * ndcZ + m[15];
+		if(Math.abs(w) < 1e-12) output.setTo(x, y, z);
+		else output.setTo(x / w, y / w, z / w);
+	}
+
 	public function loadPassesFromAsset(name:String):Void {
 		passes = FoxRenderPass.fromAsset(name) ?? [];
 	}
