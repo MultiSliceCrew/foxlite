@@ -194,6 +194,13 @@ class FoxScene extends FoxExtendableSprite {
 		final lines:Array<String> = [];
 		lines.push('Renderer: ${FoxRenderer.initialized ? "ready" : "not initialized"}, context ${FoxRenderer.context != null ? "ok" : "missing"}, ${FoxRenderer.renderContext} ${FoxRenderer.glDeviceName}');
 		lines.push('Last frame: ${FoxRenderer.drawCalls} draw calls, ${FoxRenderer.verticesDrawn} vertices');
+		try {
+			lines.push('GL: ${FoxRenderer.getGLVersion()}, GLSL ${FoxRenderer.getGLSLVersion()}');
+		}
+		catch(_:Dynamic) {}
+		final target = renderTargets.get(output);
+		if(target != null) lines.push('Output framebuffer: ${target.complete ? "complete" : "INCOMPLETE"}, depth ${target.hasDepth ? (target.usesDepthRenderbuffer ? "renderbuffer" : "texture") : "none"}');
+		for(issue in FoxRenderer.issues) lines.push('Problem: $issue');
 		lines.push('Scene: ${__width}x${__height}, shown ${Math.round(width)}x${Math.round(height)} at ${Math.round(x)}, ${Math.round(y)}, visible $visible, alpha $alpha, output "$output" ${pixels != null ? "ok" : "missing"}');
 		for(cam in foxCameras) {
 			if(cam == null) continue;

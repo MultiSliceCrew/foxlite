@@ -1152,14 +1152,29 @@ class FoxRenderer {
 		}
 	}
 
-	public static function checkFrameBuffer():Bool {
+	public static function checkFrameBuffer(quiet:Bool = false):Bool {
 		var gl = context.gl;
 		var status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
 		if(status != gl.FRAMEBUFFER_COMPLETE) {
-			FoxLog.warning('FoxRenderer', 'FRAMEBUFFER NOT COMPLETE. Status: $status');
+			if(!quiet) FoxLog.warning('FoxRenderer', 'FRAMEBUFFER NOT COMPLETE. Status: $status');
 			return false;
 		}
 		return true;
+	}
+
+	/**
+		Rendering problems found so far: shaders that did not compile or link, and framebuffers that needed a fallback.
+	**/
+	public static var issues(default, null):Array<String> = [];
+
+	public static var onIssue:FlxTypedSignalImpl<String->Void> = new FlxTypedSignalImpl();
+
+	public static function reportIssue(message:String):Void {
+		if(issues.contains(message)) return;
+		issues.push(message);
+		if(issues.length > 30) issues.shift();
+		FoxLog.warning('FoxRenderer', message);
+		onIssue.dispatch(message);
 	}
 
 	public static function getTextureFormat(fmt:String):{internalFormat:Null<Int>, format:Null<Int>} {
@@ -1218,6 +1233,7 @@ class FoxRenderer {
 		GL.linkProgram(program);
 
 		if(GL.getProgramParameter(program, context.gl.LINK_STATUS) == 0) {
+			reportIssue('Shader ${shaderAssetsKey ?? "<anonymous>"} did not link: ' + StringTools.trim(Std.string(GL.getProgramInfoLog(program))).split("\n")[0]);
 			FoxLog.warning("FoxRenderer", 'Could not link shader program:\n${GL.getProgramInfoLog(program)}');
 			GL.deleteProgram(program);
 			return null;
@@ -1281,6 +1297,7 @@ class FoxRenderer {
 				log = e.replace(log, '$1: $fileName$ext:$line:');
 			}
 			var msg = 'Error compiling $shaderTypeStr shader: \n$log';
+			reportIssue('Shader ${shaderAssetsKey ?? "<anonymous>"} ($shaderTypeStr, GLSL ${getGLSLVersion()}) did not compile: ' + StringTools.trim(log).split("\n")[0]);
 			FoxLog.log('FoxRenderer', msg);
 			return false;
 		}
