@@ -30,6 +30,16 @@ class FoxFramebuffer {
 	
 	public var glTexture:Texture = null;
 	public var stencilBuffer:GLRenderbuffer = null;
+
+	/**
+		Set when the depth texture could not be used and a depth renderbuffer took its place.
+	**/
+	public var usesDepthRenderbuffer(default, null):Bool = false;
+
+	/**
+		Whether the framebuffer was complete the last time it changed.
+	**/
+	public var complete(default, null):Bool = false;
 	public var depthBuffer:FoxTexture = null;
 	public var colorBuffers:Array<FoxTexture> = [];
 	public var hasDepth:Bool = false;
@@ -136,7 +146,74 @@ class FoxFramebuffer {
 		}
 
 		gl.framebufferTexture2D(gl.FRAMEBUFFER, colorAttachment, gl.TEXTURE_2D, texture?.glTexture?.__textureID, 0);
-		return FoxRenderer.checkFrameBuffer();
+		return complete = FoxRenderer.checkFrameBuffer(true);
+	}
+
+	/**
+		Removes the depth attachment, texture or renderbuffer.
+	**/
+	public function detachDepth():Void {
+		var gl = context.gl;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, glTexture.__glFramebuffer);
+		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.TEXTURE_2D, null, 0);
+		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
+		gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
+		if(stencilBuffer != null) gl.deleteRenderbuffer(stencilBuffer);
+		stencilBuffer = null;
+		depthBuffer?.destroy();
+		depthBuffer = null;
+		hasDepth = false;
+		hasStencil = false;
+		usesDepthRenderbuffer = false;
+		glTexture.__optimizeForRenderToTexture = false;
+	}
+
+	/**
+		Uses a 16 bit depth renderbuffer, which every OpenGL and WebGL context supports,
+		for drivers that refuse depth textures such as old macOS contexts.
+	**/
+	public function attachDepthRenderbuffer():Bool {
+		var gl = context.gl;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, glTexture.__glFramebuffer);
+		if(stencilBuffer != null) gl.deleteRenderbuffer(stencilBuffer);
+		stencilBuffer = gl.createRenderbuffer();
+		gl.bindRenderbuffer(gl.RENDERBUFFER, stencilBuffer);
+		gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, Std.int(Math.max(1, glTexture.__width)), Std.int(Math.max(1, glTexture.__height)));
+		gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+		gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, stencilBuffer);
+		hasDepth = true;
+		hasStencil = false;
+		usesDepthRenderbuffer = true;
+		glTexture.__optimizeForRenderToTexture = true;
+		return complete = FoxRenderer.checkFrameBuffer(true);
+	}
+
+	/**
+		Makes sure a 3D framebuffer can be drawn to, trying a depth renderbuffer and then no depth at all.
+		Problems are kept in `FoxRenderer.issues`.
+	**/
+	public function ensureComplete(label:String = "framebuffer"):Bool {
+		var gl = context.gl;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, glTexture.__glFramebuffer);
+		if(complete = FoxRenderer.checkFrameBuffer(true)) return true;
+		final status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+		if(hasDepth && !usesDepthRenderbuffer) {
+			detachDepth();
+			if(attachDepthRenderbuffer()) {
+				FoxRenderer.reportIssue('$label: the depth texture was refused (status 0x${StringTools.hex(status)}), using a depth renderbuffer');
+				return true;
+			}
+		}
+		if(hasDepth) {
+			detachDepth();
+			gl.bindFramebuffer(gl.FRAMEBUFFER, glTexture.__glFramebuffer);
+			if(complete = FoxRenderer.checkFrameBuffer(true)) {
+				FoxRenderer.reportIssue('$label: no depth buffer works on this device, objects can draw over each other');
+				return true;
+			}
+		}
+		FoxRenderer.reportIssue('$label: incomplete, status 0x${StringTools.hex(gl.checkFramebufferStatus(gl.FRAMEBUFFER))}');
+		return false;
 	}
 
 	/**
@@ -153,10 +230,16 @@ class FoxFramebuffer {
 		if(stencilBuffer != null) GL.deleteRenderbuffer(stencilBuffer);
 		stencilBuffer = null;
 		__initTexture();
-		if(hasDepth) {
+		final renderbufferDepth = usesDepthRenderbuffer;
+		if(hasDepth && !renderbufferDepth && depthBuffer != null) {
 			setDepthTexture(depthBuffer.resize(newWidth, newHeight), hasStencil);
 		}
 		for(t in 0...textures.length) setColorTexture(t, textures[t]);
+		if(renderbufferDepth) {
+			usesDepthRenderbuffer = false;
+			attachDepthRenderbuffer();
+		}
+		if(!complete) ensureComplete("resized framebuffer");
 	}
 
 	/**
@@ -268,9 +351,13 @@ class FoxFramebuffer {
 		var depth = FoxTexture.create(width, height, "DEPTH24_STENCIL8", "UNSIGNED_INT_24_8");
 		var color = FoxTexture.create(width, height, alphaChannel ? "rgba" : "rgb", type);
 
-		depth.filter = FoxTextureFilter.NEAREST;
-		fb.setDepthTexture(depth);
+		if(depth != null && depth.glTexture != null) {
+			depth.filter = FoxTextureFilter.NEAREST;
+			fb.setDepthTexture(depth);
+		}
 		fb.setColorTexture(0, color);
+		if(depth == null || depth.glTexture == null) fb.attachDepthRenderbuffer();
+		fb.ensureComplete("3D framebuffer");
 		return fb;
 	}
 
