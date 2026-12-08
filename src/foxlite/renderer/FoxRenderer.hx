@@ -216,8 +216,9 @@ class FoxRenderer {
 		);
 		#end
 		
-		FoxRenderer.renderContext = '${window.context.type}'.toUpperCase();
-		FoxRenderer.glDeviceName = gl.getParameter(gl.RENDERER);
+		FoxRenderer.renderContext = window.context.type != null ? '${window.context.type}'.toUpperCase() : '';
+		if(renderContext == '' || renderContext == 'NULL') FoxRenderer.renderContext = isES() ? 'OPENGLES' : 'OPENGL';
+		FoxRenderer.glDeviceName = Std.string(gl.getParameter(gl.RENDERER));
 		FoxLog.log('FoxRenderer', 'lime is ${renderContext} (${Std.string(GL.context)}):\n    - OpenGL Version: ${GL.getParameter(context.gl.SHADING_LANGUAGE_VERSION)}\n    - GLSL: #version ${getGLSLVersion()}\n    - Device: $glDeviceName');
 	
 		// Activate extensions
@@ -359,6 +360,7 @@ class FoxRenderer {
 		#endif
 		#if __VERSION__ >= 150
 		#define varying in
+		#define texture2D texture
 		out vec4 fragColor;
 		#else
 		#define fragColor gl_FragColor
@@ -410,13 +412,37 @@ class FoxRenderer {
 		return getWindow().context.version;
 	}
 
+	/**
+		Whether the context is OpenGL ES or WebGL, read from the driver strings when lime does not say.
+	**/
+	public static function isES():Bool {
+		if(renderContext == "WEBGL" || StringTools.endsWith(renderContext, "ES") || renderContext == "OPENGLES") return true;
+		try {
+			final version:String = Std.string(GL.getParameter(context.gl.VERSION));
+			final shading:String = Std.string(GL.getParameter(context.gl.SHADING_LANGUAGE_VERSION));
+			if(version.indexOf("OpenGL ES") >= 0 || version.indexOf("WebGL") >= 0 || shading.indexOf(" ES") >= 0 || shading.indexOf("WebGL") >= 0) return true;
+		}
+		catch(_:Dynamic) {}
+		#if (mobile || html5)
+		return true;
+		#else
+		return false;
+		#end
+	}
+
 	public inline static function getGLSLVersion():String {
 		final e = new EReg('\\d\\.\\d', 'i');
-		if(e.match(GL.getParameter(context.gl.SHADING_LANGUAGE_VERSION))) {
+		final shading:String = Std.string(GL.getParameter(context.gl.SHADING_LANGUAGE_VERSION));
+		if(e.match(shading)) {
 			var version:Int = Std.int(Math.max(Math.round(Std.parseFloat(e.matched(0))*100), 100));
-			var es = FoxRenderer.renderContext == "WEBGL" || StringTools.endsWith(FoxRenderer.renderContext, 'ES') ? 'es' : '';
-			if(version == 100) return '100'; // fallback
-			return '$version $es';
+			if(version == 100) return '100';
+			if(isES()) {
+				if(version >= 320) return '320 es';
+				if(version >= 310) return '310 es';
+				if(version >= 300) return '300 es';
+				return '100';
+			}
+			return '$version';
 		}
 		return '100';
 	}
