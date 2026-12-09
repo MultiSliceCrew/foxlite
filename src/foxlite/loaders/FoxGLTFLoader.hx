@@ -353,7 +353,7 @@ class FoxGLTFLoader {
 					else
 						onImageLoaded(Image.fromBytes(imageBytes));
 				}
-				else texture = FoxCache.textures().get(directory + image.name);
+				else texture = FoxCache.textures().get(image.name);
 				textures.push(texture);
 			}
 			else textures.push(null);

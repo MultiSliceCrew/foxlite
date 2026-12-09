@@ -75,6 +75,7 @@ class FoxCache {
 		#if foxlite_verbose
 		FoxLog.log("FoxCache", "CLEARING CACHE!");
 		#end
+		var kept = [for(key => r in _texture) if(r != null && r.persistent) key => r];
 		for(r in _texture) r?.destroy();
 		for(r in _shaders) r?.destroy();
 		for(r in _materialLibs) for(m in r) m?.destroy();
@@ -83,6 +84,7 @@ class FoxCache {
 		for(r in _skins) for(a in r) a?.destroy();
 
 		_texture.clear();
+		for(key => r in kept) _texture.set(key, r);
 		_shaders.clear();
 		_shaderIncludes.clear();
 		_materialLibs.clear();

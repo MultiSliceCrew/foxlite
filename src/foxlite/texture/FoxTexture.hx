@@ -192,7 +192,10 @@ class FoxTexture {
 		glTexture = texture;
 	}
 
+	public var persistent:Bool = false;
+
 	public function destroy() {
+		if(persistent) return;
 		glTexture?.dispose();
 		if(assetsKey != null) FoxCache.textures().remove(assetsKey);
 		glTexture = null;

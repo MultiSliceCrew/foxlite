@@ -310,23 +310,7 @@ class FoxRenderer {
 		}
 		FoxLog.log("FoxRenderer", extTxt.toString());
 
-		// Initialize missing texture
-		MISSING_TEXTURE = FoxTexture.create(2, 2, "rgba", "UNSIGNED_SHORT_4_4_4_4");
-		MISSING_TEXTURE.assetsKey = "Missing texture";
-		MISSING_TEXTURE.filter = FoxTextureFilter.NEAREST;
-		MISSING_TEXTURE.wrapMode = FoxWrapMode.REPEAT;
-
-		// Upload some data
-		context.__bindGLTexture2D(MISSING_TEXTURE.glTexture.__textureID);
-
-		#if lime_webgl GL.texSubImage2DWEBGL #else GL.texSubImage2D #end (gl.TEXTURE_2D, 0, 0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_SHORT_4_4_4_4, 
-			// Uint8 takes 8 bits per element but our pixel only needs 4 bits, we use the a UInt16 array for two pairs of 4
-			// For an element, from left to right, F represents this format: RGBA
-			TypedArray.UInt16Array([0xF0FF, 0x000F, 0x000F, 0xF0FF])
-		);
-
-		BLACK_PIXEL = FoxTexture.wrapGL(FoxRenderer.createTextureStorage(1, 1, "r8"));
-		BLACK_PIXEL.filter = FoxTextureFilter.NEAREST;
+		ensureBuiltins();
 
 		MISSING_MATERIAL.name = "Missing material";
 		MISSING_MATERIAL.textures.set("bitmap", MISSING_TEXTURE);
@@ -617,11 +601,98 @@ class FoxRenderer {
 		@param sampler The sampler texture unit
 		@param texture A FoxTexture
 	**/
+	public static function ensureBuiltins():Void {
+		if(MISSING_TEXTURE == null || MISSING_TEXTURE.glTexture == null) {
+			try {
+				MISSING_TEXTURE = createMissingTexture();
+			}
+			catch(e:Dynamic) {
+				reportIssue('Could not create the missing texture: $e');
+			}
+		}
+		if(BLACK_PIXEL == null || BLACK_PIXEL.glTexture == null) {
+			try {
+				BLACK_PIXEL = createBlackPixel();
+			}
+			catch(e:Dynamic) {
+				reportIssue('Could not create the black pixel texture: $e');
+			}
+		}
+		if(MISSING_MATERIAL != null && MISSING_TEXTURE != null) MISSING_MATERIAL.textures.set("bitmap", MISSING_TEXTURE);
+	}
+
+	static function createMissingTexture():FoxTexture {
+		var gl = context.gl;
+		var texture:FoxTexture = null;
+		try {
+			texture = FoxTexture.create(2, 2, "rgba", "UNSIGNED_SHORT_4_4_4_4");
+			if(texture.glTexture != null) {
+				context.__bindGLTexture2D(texture.glTexture.__textureID);
+				#if lime_webgl GL.texSubImage2DWEBGL #else GL.texSubImage2D #end (gl.TEXTURE_2D, 0, 0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_SHORT_4_4_4_4,
+					TypedArray.UInt16Array([0xF0FF, 0x000F, 0x000F, 0xF0FF]));
+				context.__bindGLTexture2D(null);
+			}
+		}
+		catch(e:Dynamic) {
+			texture = null;
+		}
+		if(texture == null || texture.glTexture == null) {
+			texture = FoxTexture.create(2, 2, "rgba", "unsigned_byte");
+			if(texture.glTexture == null) return null;
+			context.__bindGLTexture2D(texture.glTexture.__textureID);
+			#if lime_webgl GL.texSubImage2DWEBGL #else GL.texSubImage2D #end (gl.TEXTURE_2D, 0, 0, 0, 2, 2, gl.RGBA, gl.UNSIGNED_BYTE,
+				TypedArray.UInt8Array([255, 0, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 0, 255, 255]));
+			context.__bindGLTexture2D(null);
+		}
+		texture.assetsKey = null;
+		texture.persistent = true;
+		texture.filter = FoxTextureFilter.NEAREST;
+		texture.wrapMode = FoxWrapMode.REPEAT;
+		return texture;
+	}
+
+	static function createBlackPixel():FoxTexture {
+		var gl = context.gl;
+		var storage:Texture = null;
+		try {
+			storage = FoxRenderer.createTextureStorage(1, 1, "r8");
+		}
+		catch(e:Dynamic) {
+			storage = null;
+		}
+		var texture:FoxTexture = null;
+		if(storage != null) {
+			texture = FoxTexture.wrapGL(storage);
+			context.__bindGLTexture2D(storage.__textureID);
+			#if lime_webgl GL.texSubImage2DWEBGL #else GL.texSubImage2D #end (gl.TEXTURE_2D, 0, 0, 0, 1, 1, storage.__format, gl.UNSIGNED_BYTE, TypedArray.UInt8Array([0, 0, 0, 0]));
+			context.__bindGLTexture2D(null);
+		}
+		else {
+			texture = FoxTexture.create(1, 1, "rgba", "unsigned_byte");
+			if(texture.glTexture == null) return null;
+			context.__bindGLTexture2D(texture.glTexture.__textureID);
+			#if lime_webgl GL.texSubImage2DWEBGL #else GL.texSubImage2D #end (gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, TypedArray.UInt8Array([0, 0, 0, 255]));
+			context.__bindGLTexture2D(null);
+		}
+		texture.persistent = true;
+		texture.filter = FoxTextureFilter.NEAREST;
+		return texture;
+	}
+
 	public static function useTexture(sampler:Int, texture:FoxTexture) {
 		var gl = context.gl;
-		var glTexture = texture.glTexture;
-		
+		if(texture == null || texture.glTexture == null) {
+			ensureBuiltins();
+			texture = texture == BLACK_PIXEL || texture == null ? BLACK_PIXEL : MISSING_TEXTURE;
+			if(texture == null || texture.glTexture == null) texture = MISSING_TEXTURE;
+		}
 		GL.activeTexture(gl.TEXTURE0 + sampler);
+		if(texture == null || texture.glTexture == null) {
+			GL.bindTexture(gl.TEXTURE_2D, null);
+			return;
+		}
+		var glTexture = texture.glTexture;
+
 		GL.bindTexture(glTexture.__textureTarget, glTexture.__textureID);
 
 		if(texture.__paramsNeedUpdate) {
@@ -637,7 +708,10 @@ class FoxRenderer {
 			var tex = t.value;
 			
 			// Missing texture check
-			if(tex?.glTexture == null) tex = FoxRenderer.MISSING_TEXTURE;
+			if(tex?.glTexture == null) {
+				if(FoxRenderer.MISSING_TEXTURE?.glTexture == null) FoxRenderer.ensureBuiltins();
+				tex = FoxRenderer.MISSING_TEXTURE;
+			}
 
 			useTexture(sampler, tex);
 			GL.uniform1i(cast t.location, sampler);
