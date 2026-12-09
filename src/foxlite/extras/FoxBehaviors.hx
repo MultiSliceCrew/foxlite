@@ -195,9 +195,148 @@ class FoxPulse extends FoxBehavior {
 }
 
 /**
+	Shakes an object with a trauma value that fades over time. Works on cameras too.
+**/
+class FoxShake extends FoxBehavior {
+	public var trauma:Float = 0;
+	public var decay:Float = 1.5;
+	public var maxOffset:Vector3D;
+	public var maxRotation:Vector3D;
+	public var frequency:Float = 18;
+	final offset:Vector3D = new Vector3D();
+	final turn:Vector3D = new Vector3D();
+	final seed:Float;
+
+	public function new(target:FoxObject, offset:Float = 0.15, rotation:Float = 0.03, decay:Float = 1.5) {
+		super(target);
+		maxOffset = new Vector3D(offset, offset, offset * 0.5);
+		maxRotation = new Vector3D(rotation, rotation, rotation);
+		this.decay = decay;
+		seed = Math.random() * 1000;
+	}
+
+	public function add(amount:Float):FoxShake {
+		trauma = Math.min(1, trauma + amount);
+		return this;
+	}
+
+	inline function wave(channel:Float):Float {
+		final t = (time + seed) * frequency + channel * 13.37;
+		return (Math.sin(t) + Math.sin(t * 2.131 + 1.7) * 0.5 + Math.sin(t * 4.417 + 0.3) * 0.25) / 1.75;
+	}
+
+	override function step(elapsed:Float):Void {
+		final p = target.position;
+		final r = target.rotation;
+		final px = p.x - offset.x;
+		final py = p.y - offset.y;
+		final pz = p.z - offset.z;
+		r.x -= turn.x;
+		r.y -= turn.y;
+		r.z -= turn.z;
+		trauma = Math.max(0, trauma - decay * elapsed);
+		final power = trauma * trauma;
+		offset.setTo(maxOffset.x * power * wave(0), maxOffset.y * power * wave(1), maxOffset.z * power * wave(2));
+		turn.setTo(maxRotation.x * power * wave(3), maxRotation.y * power * wave(4), maxRotation.z * power * wave(5));
+		r.x += turn.x;
+		r.y += turn.y;
+		r.z += turn.z;
+		target.setPosition(px + offset.x, py + offset.y, pz + offset.z);
+	}
+
+	public override function destroy() {
+		if(target != null) {
+			final p = target.position;
+			target.setPosition(p.x - offset.x, p.y - offset.y, p.z - offset.z);
+			target.rotation.x -= turn.x;
+			target.rotation.y -= turn.y;
+			target.rotation.z -= turn.z;
+		}
+		super.destroy();
+	}
+}
+
+/**
+	Moves an object in a circle around a point or another object.
+**/
+class FoxOrbit extends FoxBehavior {
+	public var center:Vector3D;
+	public var leader:FoxObject;
+	public var radius:Float;
+	public var speed:Float;
+	public var height:Float;
+	public var tilt:Float = 0;
+	public var angle:Float;
+	public var faceCenter:Bool = false;
+	public var cameraFacing:Bool = false;
+
+	public function new(target:FoxObject, ?center:Vector3D, radius:Float = 2, speed:Float = 1, height:Float = 0, startAngle:Float = 0) {
+		super(target);
+		this.center = center ?? new Vector3D();
+		this.radius = radius;
+		this.speed = speed;
+		this.height = height;
+		angle = startAngle;
+	}
+
+	override function step(elapsed:Float):Void {
+		angle += speed * elapsed;
+		final c = leader != null ? leader.position : center;
+		final x = Math.cos(angle) * radius;
+		final z = Math.sin(angle) * radius;
+		final y = height + Math.sin(angle) * Math.sin(tilt) * radius;
+		target.setPosition(c.x + x, c.y + y, c.z + z * Math.cos(tilt));
+		if(faceCenter) FoxPathFollower.lookAt(target, c.x, c.y, c.z, cameraFacing);
+	}
+
+	public override function destroy() {
+		leader = null;
+		super.destroy();
+	}
+}
+
+/**
+	Keeps an object turned toward a point or another object.
+**/
+class FoxLookAt extends FoxBehavior {
+	public var point:Vector3D;
+	public var leader:FoxObject;
+	public var cameraFacing:Bool = true;
+
+	public function new(target:FoxObject, ?leader:FoxObject, ?point:Vector3D) {
+		super(target);
+		this.leader = leader;
+		this.point = point ?? new Vector3D();
+	}
+
+	override function step(elapsed:Float):Void {
+		final p = leader != null ? leader.globalPosition : point;
+		FoxPathFollower.lookAt(target, p.x, p.y, p.z, cameraFacing);
+	}
+
+	public override function destroy() {
+		leader = null;
+		super.destroy();
+	}
+}
+
+/**
 	A group that updates behaviors and drops ones whose target was destroyed.
 **/
 class FoxBehaviors extends FlxTypedGroup<FoxBehavior> {
+	public function shake(target:FoxObject, trauma:Float = 0.6, offset:Float = 0.15, rotation:Float = 0.03, decay:Float = 1.5):FoxShake {
+		for(b in members) if(b != null && b.target == target && (b is FoxShake)) return (cast b : FoxShake).add(trauma);
+		final shake:FoxShake = cast add(new FoxShake(target, offset, rotation, decay));
+		return shake.add(trauma);
+	}
+
+	public function orbit(target:FoxObject, ?center:Vector3D, radius:Float = 2, speed:Float = 1, height:Float = 0, startAngle:Float = 0):FoxOrbit {
+		return cast add(new FoxOrbit(target, center, radius, speed, height, startAngle));
+	}
+
+	public function lookAt(target:FoxObject, ?leader:FoxObject, ?point:Vector3D):FoxLookAt {
+		return cast add(new FoxLookAt(target, leader, point));
+	}
 	public function spin(target:FoxObject, x:Float = 0, y:Float = 1, z:Float = 0):FoxSpin {
 		return cast add(new FoxSpin(target, x, y, z));
 	}
