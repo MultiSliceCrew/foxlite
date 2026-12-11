@@ -346,6 +346,7 @@ class FoxRenderPass {
 
 		iResolution.setTo(framebuffer.glTexture.__width, framebuffer.glTexture.__height);
 		shader.setVector2("iResolution", iResolution);
+		if(camera.scene != null) shader.setFloat("foxTime", camera.scene.shaderTime);
 	}
 
 	public static function fromAsset(name:String):Array<FoxRenderPass> {

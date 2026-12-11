@@ -69,6 +69,7 @@ out vec4 _GL_DRAW_BUFFERS[1];
 // -------------------------------------------------
 
 // User uniforms
+uniform float foxTime;			// Scene shader time in seconds
 uniform vec2 iResolution;		// Camera Viewport size
 
 #ifdef FRAGMENT

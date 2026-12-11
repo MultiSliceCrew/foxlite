@@ -14,6 +14,17 @@ class FoxPostProcess extends FoxModel {
 	public var samplers(get, never):Map<String, FoxTexture>;
 	public var shader(get, set):FoxShader;
 	public var material(get, set):FoxMaterial;
+	public var time:Float = 0;
+	public var timeScale:Float = 1;
+	public var intensity(default, set):Float = 1;
+	public var paused:Bool = false;
+
+	public static function fromFragment(fragment:String, priority:Int = 1000, ?flags:Array<String>):FoxPostProcess {
+		return new FoxPostProcess(FoxShader.fromSources(VERTEX_SOURCE, FRAGMENT_HEADER + fragment, flags), priority);
+	}
+
+	public static final VERTEX_SOURCE:String = '#pragma opengl\n#include "foxlite/inc/composite.vert"\n';
+	public static final FRAGMENT_HEADER:String = '#pragma opengl\n#include "foxlite/inc/foxlite.glsl"\n#include "foxlite/inc/material.glsl"\n#include "foxlite/inc/effects.glsl"\nuniform float iTime;\nuniform float uIntensity;\n';
 
 	public function new(shader_:FoxShader, priority:Int=1000) {
 		super();
@@ -29,9 +40,41 @@ class FoxPostProcess extends FoxModel {
 		addMesh(quad);
 		renderPriority = priority;
 		frustumCulling = false;
+		material.setParam("iTime", 0.0);
+		material.setParam("uIntensity", 1.0);
 	}
 
-	public override function update(dt:Float) {} // Skip transform operations
+	public override function update(dt:Float) {
+		if(paused) return;
+		time += dt * timeScale;
+		material?.setParam("iTime", time);
+	}
+
+	public function setUniform(name:String, value:Dynamic):FoxPostProcess {
+		material?.setParam(name, value);
+		return this;
+	}
+
+	public function getUniform(name:String):Dynamic {
+		return material?.getParam(name);
+	}
+
+	public function setSampler(name:String, texture:FoxTexture):FoxPostProcess {
+		samplers?.set(name, texture);
+		return this;
+	}
+
+	public function resetTime():FoxPostProcess {
+		time = 0;
+		material?.setParam("iTime", 0.0);
+		return this;
+	}
+
+	private function set_intensity(v:Float):Float {
+		intensity = v;
+		material?.setParam("uIntensity", v);
+		return v;
+	}
 
 	private function get_input():FoxTexture {
 		return meshes[0]?.material?.textures?.get("bitmap");

@@ -103,6 +103,8 @@ class FoxScene extends FoxExtendableSprite {
 	public var onFramebufferResized:FlxTypedSignalImpl<(width:Int, height:Int)->Void> = new FlxTypedSignalImpl();
 	public var onPreDraw:FlxTypedSignalImpl<()->Void> = new FlxTypedSignalImpl();
 	public var onPostDraw:FlxTypedSignalImpl<()->Void> = new FlxTypedSignalImpl();
+	public var shaderTime:Float = 0;
+	public var shaderTimeScale:Float = 1;
 
 	public function new(width:Int, height:Int) {
 		super();
@@ -264,6 +266,7 @@ class FoxScene extends FoxExtendableSprite {
 	public override function update(elapsed:Float) {
 		elapsed *= timeScale;
 		super.update(elapsed);
+		shaderTime += elapsed * shaderTimeScale;
 
 		for(cam in foxCameras) if(cam.active) cam.update(elapsed);
 
