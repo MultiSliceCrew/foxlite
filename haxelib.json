@@ -15,9 +15,9 @@
 		"cross"
 	],
 	"description": "A hardware-accelerated 3D renderer for HaxeFlixel!",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"classPath": "src/",
-	"releasenote": "Instanced particle emitter and FoxTween helpers",
+	"releasenote": "3D images: flat cards, depth reliefs and extruded cutouts",
 	"contributors": [
 		"dwdvIl",
 		"Kuru-Bot"
