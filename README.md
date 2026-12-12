@@ -23,6 +23,7 @@ Many things can change throughout its lifecycle, many things are way too simple 
  - [x] ***Custom Animation Engine:*** Made from the ground up, it's designed to be a very easy way of creating animations in Foxlite, this also includes ***Animation Layering*** and 3 mix nodes to suit the very basics! This animation engine can also be used to animate **any object** using its very handy linking system!
 
 	*And for those who only want to use this animation engine and forget about the renderer, you can do it aswell! It's completely standalone!* 
+ - [x] ***3D images:*** `FoxImage` puts a picture in the scene as a flat card, as a relief pushed out by a depth map (or by the picture's own brightness), or as a thick cutout extruded from its opaque shape. `FoxImageMesh` builds the same meshes for your own models.
  - [x] And more!
 
 
